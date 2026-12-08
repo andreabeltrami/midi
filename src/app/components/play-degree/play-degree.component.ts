@@ -36,15 +36,28 @@ export class PlayDegreeComponent implements OnDestroy {
   private static readonly LEADERBOARD_STORAGE_KEY_CHORD = 'play-degree-chord-leaderboard-v1';
   private static readonly LEADERBOARD_STORAGE_KEY_MAJOR = 'play-degree-major-leaderboard-v1';
   private static readonly LEADERBOARD_STORAGE_KEY_MODES = 'play-degree-modes-leaderboard-v1';
+  private static readonly DEGREE_SELECTION_STORAGE_KEY = 'play-degree-selected-degrees-v1';
   private static readonly TARGET_STREAK = 5;
+  private static readonly DEFAULT_SELECTED_DEGREES: ChordDegree[] = [
+    ChordDegree.Thirteen,
+    ChordDegree.Flat13,
+    ChordDegree.Eleven,
+    ChordDegree.Sharp11,
+    ChordDegree.Sharp9,
+    ChordDegree.Flat9,
+  ];
 
   playMode = signal<'chord' | 'major' | 'modes'>('chord');
 
   currentChord = signal<ChordDefinition>(PlayDegreeComponent.generateRandomChord());
   currentScale = signal<ScaleType>(PlayDegreeComponent.getRandomScale());
-  currentDegree = signal<ChordDegree>(CHORD_AVAILABLE_DEGREES[0]); // Will be set by getRandomDegree() after playMode is ready
+  currentDegree = signal<ChordDegree>(CHORD_AVAILABLE_DEGREES[0]);
   currentChordWrong = signal(false);
   currentChordCorrect = signal(false);
+
+  degreeMenuOpen = signal(false);
+  selectedDegrees = signal<ChordDegree[]>(this.loadSelectedDegrees());
+  readonly degreeOptions = this.getDegreeOptions();
 
   gameActive = signal(false);
   currentStreak = signal(0);
@@ -76,12 +89,10 @@ export class PlayDegreeComponent implements OnDestroy {
       const baseNoteLabel = chord.displayBaseNote ?? getNoteLabel(chord.baseNote);
       return `${baseNoteLabel}${getChordQualityLabel(chord.type)}`;
     } else if (this.playMode() === 'major') {
-      // Scala Maggiore: mostra solo la nota
       const baseNote = this.currentChord();
       const baseNoteLabel = baseNote.displayBaseNote ?? getNoteLabel(baseNote.baseNote);
       return baseNoteLabel;
     } else {
-      // Modes: mostra nota + nome del modo
       const scale = this.currentScale();
       const baseNote = this.currentChord();
       const baseNoteLabel = baseNote.displayBaseNote ?? getNoteLabel(baseNote.baseNote);
@@ -132,7 +143,25 @@ export class PlayDegreeComponent implements OnDestroy {
     return this.getElapsedLabel(Math.floor(milliseconds / 1000));
   }
 
+  public toggleDegreeMenu() {
+    this.degreeMenuOpen.update((open) => !open);
+  }
+
+  public toggleDegree(degree: ChordDegree, event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.selectedDegrees.update((selected) =>
+      checked
+        ? (selected.includes(degree) ? selected : [...selected, degree])
+        : selected.filter((item) => item !== degree),
+    );
+    this.persistSelectedDegrees();
+  }
+
   public startChallenge() {
+    if (this.selectedDegrees().length === 0) {
+      return;
+    }
+
     this.latestResult.set(null);
     this.clearFeedback();
     this.currentStreak.set(0);
@@ -178,12 +207,61 @@ export class PlayDegreeComponent implements OnDestroy {
 
   public selectMode(mode: 'chord' | 'major' | 'modes') {
     if (this.gameActive()) {
-      return; // Non permettere il cambio durante il gioco
+      return;
     }
     this.playMode.set(mode);
     this.clearFeedback();
     this.resetPressedNotes();
-    this.generateNewChordAndDegree(); // Aggiorna accordo e scale per la nuova modalità
+    this.generateNewChordAndDegree();
+  }
+
+  private getDegreeOptions(): Array<{ label: string; value: ChordDegree }> {
+    const allDegrees = [
+      ChordDegree.Root,
+      ChordDegree.Flat9,
+      ChordDegree.Nine,
+      ChordDegree.Sharp9,
+      ChordDegree.Three,
+      ChordDegree.Eleven,
+      ChordDegree.Sharp11,
+      ChordDegree.Five,
+      ChordDegree.Flat13,
+      ChordDegree.Thirteen,
+      ChordDegree.Flat7,
+      ChordDegree.Seven,
+    ];
+    return allDegrees.map((value) => ({ label: getDegreeLabel(value), value }));
+  }
+
+  private loadSelectedDegrees(): ChordDegree[] {
+    try {
+      const stored = localStorage.getItem(PlayDegreeComponent.DEGREE_SELECTION_STORAGE_KEY);
+      if (stored) {
+        const values = JSON.parse(stored);
+        if (Array.isArray(values)) {
+          const valid = values
+            .filter((value): value is ChordDegree => typeof value === 'number')
+            .filter((value) => Object.values(ChordDegree).includes(value as never));
+          if (valid.length > 0) {
+            return [...new Set(valid)];
+          }
+        }
+      }
+    } catch (error) {
+      console.error(error);
+    }
+    return [...PlayDegreeComponent.DEFAULT_SELECTED_DEGREES];
+  }
+
+  private persistSelectedDegrees() {
+    try {
+      localStorage.setItem(
+        PlayDegreeComponent.DEGREE_SELECTION_STORAGE_KEY,
+        JSON.stringify(this.selectedDegrees()),
+      );
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   private InitializeToneSampler() {
@@ -292,7 +370,7 @@ export class PlayDegreeComponent implements OnDestroy {
 
   private finishChallenge() {
     const elapsedMs = Date.now() - this.gameStartTimestamp;
-    
+
     let voicingStyle: 'degree' | 'major-scale' | 'modes' = 'degree';
     if (this.playMode() === 'major') {
       voicingStyle = 'major-scale';
@@ -422,13 +500,11 @@ export class PlayDegreeComponent implements OnDestroy {
 
     this.currentChord.set(newChord);
 
-    // Sempre aggiorna lo scale in base al playMode
     if (this.playMode() === 'major') {
       this.currentScale.set(ScaleType.Ionian);
     } else if (this.playMode() === 'modes') {
       this.currentScale.set(this.getRandomMode());
     } else {
-      // playMode === 'chord'
       this.currentScale.set(ScaleType.Ionian);
     }
 
@@ -436,7 +512,10 @@ export class PlayDegreeComponent implements OnDestroy {
   }
 
   private getRandomDegree(): ChordDegree {
-    const availableDegrees = this.playMode() === 'chord' ? CHORD_AVAILABLE_DEGREES : SCALE_AVAILABLE_DEGREES;
+    const availableDegrees = this.selectedDegrees();
+    if (availableDegrees.length === 0) {
+      return PlayDegreeComponent.DEFAULT_SELECTED_DEGREES[0];
+    }
     const randomIndex = Math.floor(Math.random() * availableDegrees.length);
     return availableDegrees[randomIndex];
   }
@@ -471,7 +550,6 @@ export class PlayDegreeComponent implements OnDestroy {
   }
 
   private needCheckDegree(): boolean {
-    // Solo una nota deve essere premuta
     if (this.keyboardService.pressedNotes().length !== 1) {
       return false;
     }
@@ -495,27 +573,23 @@ export class PlayDegreeComponent implements OnDestroy {
 
     let expectedInterval: Interval;
 
-    // Per la modalità accordo, il 3 e 7 variano in base al tipo di accordo
     if (this.playMode() === 'chord' && this.currentDegree() === ChordDegree.Three) {
-      // 3 senza specifica: maggiore per accordi maggiori (7, Maj7), minore per accordi minori (-7)
       if (
         this.currentChord().type === ChordType.Minor7 ||
         this.currentChord().type === ChordType.HalfDiminished7
       ) {
-        expectedInterval = Interval.IIIm; // terza minore
+        expectedInterval = Interval.IIIm;
       } else {
-        expectedInterval = Interval.IIIM; // terza maggiore
+        expectedInterval = Interval.IIIM;
       }
     } else if (this.playMode() === 'chord' && this.currentDegree() === ChordDegree.Seven) {
-      // 7 senza specifica: minore per accordi -7 e 7, maggiore per Maj7
       if (this.currentChord().type === ChordType.Major7) {
-        expectedInterval = Interval.VIIM; // settima maggiore
+        expectedInterval = Interval.VIIM;
       } else {
-        expectedInterval = Interval.VIIm; // settima minore
+        expectedInterval = Interval.VIIm;
       }
     } else {
-      // Usa il mapping rootless per tutti gli altri gradi
-      expectedInterval = degreeToDegreeLabel[this.currentDegree()];
+      expectedInterval = degreeToDegreeLabel[this.currentDegree()] ?? Interval.I;
     }
 
     return playedInterval === expectedInterval;

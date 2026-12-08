@@ -100,6 +100,8 @@
     "modeChord": "Accordo",
     "modeMajor": "Scala Maggiore",
     "modeModes": "Modi",
+    "chooseDegrees": "Scegli i gradi",
+    "noDegreesSelected": "Seleziona almeno un grado per iniziare.",
     "start": "Avvia sfida ({target} corretti)",
     "abort": "Interrompi",
     "streak": "Streak",

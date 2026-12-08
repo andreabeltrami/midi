@@ -29,6 +29,38 @@
       </button>
     </div>
 
+    <div class="degree-settings">
+      <button
+        type="button"
+        class="degree-menu-button"
+        (click)="toggleDegreeMenu()"
+        [disabled]="gameActive()"
+        [attr.aria-expanded]="degreeMenuOpen()"
+        [attr.aria-label]="'playDegree.chooseDegrees' | t">
+        <span>{{ 'playDegree.chooseDegrees' | t }}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+
+      @if (degreeMenuOpen()) {
+        <div class="degree-options" role="group" [attr.aria-label]="'playDegree.chooseDegrees' | t">
+          @for (option of degreeOptions; track option.value) {
+            <label>
+              <input
+                type="checkbox"
+                [checked]="selectedDegrees().includes(option.value)"
+                (change)="toggleDegree(option.value, $event)"
+                [disabled]="gameActive()" />
+              <span>{{ option.label }}</span>
+            </label>
+          }
+        </div>
+      }
+
+      @if (selectedDegrees().length === 0) {
+        <p class="degree-warning">{{ 'playDegree.noDegreesSelected' | t }}</p>
+      }
+    </div>
+
     <div class="challenge-bar">
       <div class="challenge-stats">
         <p class="challenge-item">
@@ -53,7 +85,7 @@
         @if (gameActive()) {
           <button class="challenge-btn secondary" (click)="abortChallenge()">{{ 'playDegree.abort' | t }}</button>
         } @else {
-          <button class="challenge-btn" (click)="startChallenge()">
+          <button class="challenge-btn" (click)="startChallenge()" [disabled]="selectedDegrees().length === 0">
             {{ 'playDegree.start' | t:{ target: targetStreak } }}
           </button>
         }

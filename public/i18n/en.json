@@ -100,6 +100,8 @@
     "modeChord": "Chord",
     "modeMajor": "Major Scale",
     "modeModes": "Modes",
+    "chooseDegrees": "Choose degrees",
+    "noDegreesSelected": "Select at least one degree to start.",
     "start": "Start challenge ({target} correct)",
     "abort": "Stop",
     "streak": "Streak",
